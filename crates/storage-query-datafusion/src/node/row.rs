@@ -73,6 +73,9 @@ pub(crate) fn append_node_row(
             Role::HttpIngress => {
                 row.has_ingress_role(node_config.has_role(role));
             }
+            Role::KafkaIngress => {
+                // Not surfaced in the query engine yet
+            }
         }
     }
 }

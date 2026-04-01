@@ -29,6 +29,7 @@ use crate::deployment::{
 use crate::identifiers::{DeploymentId, LambdaARN, ServiceRevision, SubscriptionId};
 use crate::net::address::{AdvertisedAddress, HttpIngressPort};
 use crate::schema::deployment::{Deployment, DeploymentResolver, DeploymentType};
+use crate::schema::kafka_ingress::{KafkaTopicMapping, KafkaTopicMappingResolver};
 use crate::schema::metadata::updater;
 use crate::schema::metadata::updater::{SchemaError, SchemaUpdater, ServiceError};
 use crate::schema::service::{HandlerMetadata, ServiceMetadata, ServiceMetadataResolver};
@@ -609,6 +610,69 @@ impl<Metadata: MetadataService, Discovery, Telemetry>
             .expect("subscription was just added");
 
         Ok(subscription)
+    }
+
+    pub fn get_kafka_topic_mapping(&self, topic: &str) -> Option<KafkaTopicMapping> {
+        self.metadata_service
+            .get()
+            .get_kafka_topic_mapping(topic)
+            .cloned()
+    }
+
+    pub fn list_kafka_topic_mappings(&self) -> Vec<KafkaTopicMapping> {
+        self.metadata_service
+            .get()
+            .list_kafka_topic_mappings()
+            .into_iter()
+            .cloned()
+            .collect()
+    }
+
+    pub async fn create_kafka_topic_mapping(
+        &self,
+        topic: String,
+        sink: Uri,
+    ) -> Result<KafkaTopicMapping, SchemaRegistryError> {
+        let topic_clone = topic.clone();
+        let (_, schema) = self
+            .metadata_service
+            .update(|schema| {
+                Ok((
+                    (),
+                    SchemaUpdater::update(schema, |updater| {
+                        updater.add_kafka_topic_mapping(topic_clone.clone(), sink.clone())
+                    })?,
+                ))
+            })
+            .await?;
+
+        let mapping = schema
+            .get_kafka_topic_mapping(&topic)
+            .expect("mapping was just added");
+
+        Ok(mapping.clone())
+    }
+
+    pub async fn delete_kafka_topic_mapping(&self, topic: &str) -> Result<(), SchemaRegistryError> {
+        let topic = topic.to_owned();
+        self.metadata_service
+            .update(|schema| {
+                Ok((
+                    (),
+                    SchemaUpdater::update(schema, |updater| {
+                        if updater.remove_kafka_topic_mapping(&topic) {
+                            Ok(())
+                        } else {
+                            Err(SchemaError::NotFound(format!(
+                                "kafka topic mapping '{topic}'"
+                            )))
+                        }
+                    })?,
+                ))
+            })
+            .await?;
+
+        Ok(())
     }
 }
 

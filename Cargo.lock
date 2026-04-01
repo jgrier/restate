@@ -1819,6 +1819,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "19d374276b40fb8bbdee95aef7c7fa6b5316ec764510eb64b8dd0e2ed0d7e7f5"
 
 [[package]]
+name = "crc32c"
+version = "0.6.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3a47af21622d091a8f0fb295b88bc886ac74efcc613efc19f5d0b21de5c89e47"
+dependencies = [
+ "rustc_version",
+]
+
+[[package]]
 name = "crc32fast"
 version = "1.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4561,6 +4570,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "kafka-protocol"
+version = "0.17.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "66292444a1cd4d430d450d472c30cba839d0724229aba2d79affffcf901516e2"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "crc",
+ "crc32c",
+ "flate2",
+ "indexmap 2.12.0",
+ "lz4",
+ "paste",
+ "snap",
+ "uuid",
+ "zstd 0.13.2",
+]
+
+[[package]]
 name = "kqueue"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4821,6 +4849,15 @@ name = "log"
 version = "0.4.28"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34080505efa8e45a4b816c349525ebe327ceaa8559756f0356cba97ef3bf7432"
+
+[[package]]
+name = "lz4"
+version = "1.28.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a20b523e860d03443e98350ceaac5e71c6ba89aea7d960769ec3ce37f4de5af4"
+dependencies = [
+ "lz4-sys",
+]
 
 [[package]]
 name = "lz4-sys"
@@ -7432,6 +7469,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "restate-ingress-kafka-protocol"
+version = "1.6.1-dev"
+dependencies = [
+ "anyhow",
+ "bytes",
+ "kafka-protocol",
+ "metrics",
+ "restate-core",
+ "restate-ingestion-client",
+ "restate-ingress-kafka",
+ "restate-storage-api",
+ "restate-types",
+ "restate-wal-protocol",
+ "restate-workspace-hack",
+ "tokio",
+ "tracing",
+ "xxhash-rust",
+]
+
+[[package]]
 name = "restate-invoker-api"
 version = "1.6.1-dev"
 dependencies = [
@@ -7757,6 +7814,7 @@ dependencies = [
  "restate-futures-util",
  "restate-ingestion-client",
  "restate-ingress-http",
+ "restate-ingress-kafka-protocol",
  "restate-log-server",
  "restate-metadata-providers",
  "restate-metadata-server",
@@ -9424,6 +9482,12 @@ dependencies = [
  "quote",
  "syn 2.0.111",
 ]
+
+[[package]]
+name = "snap"
+version = "1.1.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1b6b67fb9a61334225b5b790716f609cd58395f895b3fe8b328786812a40bc3b"
 
 [[package]]
 name = "socket2"

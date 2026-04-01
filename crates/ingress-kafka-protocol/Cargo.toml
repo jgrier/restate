@@ -1,0 +1,26 @@
+[package]
+name = "restate-ingress-kafka-protocol"
+version.workspace = true
+authors.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+restate-workspace-hack = { workspace = true }
+
+restate-core = { workspace = true }
+restate-ingestion-client = { workspace = true }
+restate-ingress-kafka = { workspace = true }
+restate-storage-api = { workspace = true }
+restate-types = { workspace = true }
+restate-wal-protocol = { workspace = true }
+
+anyhow = { workspace = true }
+bytes = { workspace = true }
+kafka-protocol = { workspace = true }
+metrics = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "sync", "rt"] }
+tracing = { workspace = true }
+xxhash-rust = { workspace = true, features = ["xxh3", "std"] }

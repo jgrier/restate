@@ -45,6 +45,7 @@ use crate::schema::invocation_target::{
     InputRules, InvocationAttemptOptions, InvocationTargetMetadata, InvocationTargetResolver,
     OnMaxAttempts, OutputRules,
 };
+use crate::schema::kafka_ingress::{KafkaTopicMapping, KafkaTopicMappingResolver};
 use crate::schema::metadata::openapi::ServiceOpenAPI;
 use crate::schema::service::{
     HandlerRetryPolicyMetadata, ServiceMetadataResolver, ServiceRetryPolicyMetadata,
@@ -68,6 +69,7 @@ pub struct Schema {
     deployments: HashMap<DeploymentId, Deployment>,
     active_service_revisions: HashMap<String, ActiveServiceRevision>,
     subscriptions: HashMap<SubscriptionId, Subscription>,
+    kafka_topic_mappings: HashMap<String, KafkaTopicMapping>,
 }
 
 impl Default for Schema {
@@ -77,6 +79,7 @@ impl Default for Schema {
             active_service_revisions: HashMap::default(),
             deployments: HashMap::default(),
             subscriptions: HashMap::default(),
+            kafka_topic_mappings: HashMap::default(),
         }
     }
 }
@@ -856,6 +859,16 @@ impl ServiceMetadataResolver for Schema {
             .values()
             .map(|revision| revision.service_revision.name.clone())
             .collect()
+    }
+}
+
+impl KafkaTopicMappingResolver for Schema {
+    fn get_kafka_topic_mapping(&self, topic: &str) -> Option<&KafkaTopicMapping> {
+        self.kafka_topic_mappings.get(topic)
+    }
+
+    fn list_kafka_topic_mappings(&self) -> Vec<&KafkaTopicMapping> {
+        self.kafka_topic_mappings.values().collect()
     }
 }
 

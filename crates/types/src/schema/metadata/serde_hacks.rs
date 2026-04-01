@@ -384,6 +384,10 @@ pub struct Schema {
     // flexbuffers only supports string-keyed maps :-( --> so we store it as vector of kv pairs
     #[serde_as(as = "serde_with::Seq<(_, _)>")]
     subscriptions: HashMap<SubscriptionId, Subscription>,
+
+    /// Kafka protocol ingress topic-to-sink mappings (keyed by topic name)
+    #[serde(default, skip_serializing_if = "HashMap::is_empty")]
+    kafka_topic_mappings: HashMap<String, super::super::kafka_ingress::KafkaTopicMapping>,
 }
 
 impl From<super::Schema> for Schema {
@@ -392,6 +396,7 @@ impl From<super::Schema> for Schema {
             version,
             deployments,
             subscriptions,
+            kafka_topic_mappings,
             ..
         }: super::Schema,
     ) -> Self {
@@ -401,6 +406,7 @@ impl From<super::Schema> for Schema {
             deployments_v2: Some(deployments.into_values().collect()),
             version,
             subscriptions,
+            kafka_topic_mappings,
         }
     }
 }
@@ -413,6 +419,7 @@ impl From<Schema> for super::Schema {
             deployments_v2,
             version,
             subscriptions,
+            kafka_topic_mappings,
         }: Schema,
     ) -> Self {
         if let Some(deployments_v2) = deployments_v2 {
@@ -424,6 +431,7 @@ impl From<Schema> for super::Schema {
                     .map(|deployment| (deployment.id, deployment))
                     .collect(),
                 subscriptions,
+                kafka_topic_mappings,
             }
         } else if let (Some(services), Some(deployments)) = (services, deployments) {
             let conversions::V2Schemas { deployments } = conversions::V1Schemas {
@@ -440,6 +448,7 @@ impl From<Schema> for super::Schema {
                     .map(|deployment| (deployment.id, deployment))
                     .collect(),
                 subscriptions,
+                kafka_topic_mappings,
             }
         } else {
             panic!(

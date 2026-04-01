@@ -97,6 +97,10 @@ impl AddressBook {
                     self.bind(config.admin.admin_listener_options(), &mut listenfd)
                         .await?;
                 }
+                Role::KafkaIngress => {
+                    self.bind(config.kafka_ingress.listener_options(), &mut listenfd)
+                        .await?;
+                }
                 _ => {}
             }
         }

@@ -10,8 +10,10 @@
 
 mod admin;
 mod ingress;
+mod kafka_protocol_ingress;
 mod worker;
 
 pub use admin::{AdminRole, AdminRoleBuildError};
 pub use ingress::IngressRole;
+pub use kafka_protocol_ingress::KafkaProtocolIngressRole;
 pub use worker::{WorkerRole, WorkerRoleBuildError};

@@ -89,6 +89,18 @@ impl ListenerPort for FabricPort {
 }
 impl GrpcPort for FabricPort {}
 
+/// Kafka Protocol Ingress Service 9092
+#[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "utoipa-schema", derive(utoipa::ToSchema))]
+pub struct KafkaIngressPort;
+impl ListenerPort for KafkaIngressPort {
+    const NAME: &'static str = "kafka-ingress-server";
+    const DEFAULT_PORT: u16 = 9092;
+    const UDS_NAME: &'static str = "kafka-ingress.sock";
+    const IS_ANONYMOUS_UDS_ALLOWED: bool = true;
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "schemars", derive(schemars::JsonSchema))]
 pub struct TokioConsolePort;
