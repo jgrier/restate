@@ -18,11 +18,13 @@ use crate::identifiers::{DeploymentId, SubscriptionId};
 use crate::invocation::{
     InvocationTargetType, ServiceType, VirtualObjectHandlerType, WorkflowHandlerType,
 };
+use crate::logs::LogId;
 use crate::schema::deployment::DeploymentType;
 use crate::schema::invocation_target::{
     BadInputContentType, DEFAULT_IDEMPOTENCY_RETENTION, DEFAULT_WORKFLOW_COMPLETION_RETENTION,
     InputRules, InputValidationRule, OnMaxAttempts, OutputContentTypeRule, OutputRules,
 };
+use crate::schema::kafka_ingress::KafkaTopicMapping;
 use crate::schema::registry::{DeploymentConnectionParameters, DiscoveryResponse};
 use crate::schema::subscriptions::{EventInvocationTargetTemplate, Sink, Source, Subscription};
 use crate::time::MillisSinceEpoch;
@@ -77,6 +79,12 @@ pub(in crate::schema) enum SchemaError {
         #[from]
         #[code]
         SubscriptionError,
+    ),
+    #[error(transparent)]
+    KafkaTopicMapping(
+        #[from]
+        #[code]
+        KafkaTopicMappingError,
     ),
 }
 
@@ -162,6 +170,23 @@ pub(in crate::schema) enum SubscriptionError {
     #[error(transparent)]
     #[code(unknown)]
     Validation(GenericError),
+}
+
+#[derive(Debug, thiserror::Error, codederror::CodedError)]
+pub(in crate::schema) enum KafkaTopicMappingError {
+    #[error(
+        "invalid sink URI '{0}': must have a scheme segment, with supported schemes: [service]."
+    )]
+    #[code(unknown)]
+    InvalidSinkScheme(Uri),
+    #[error(
+        "invalid sink URI '{0}': sink URI of service type must have a authority segment containing the service name."
+    )]
+    #[code(unknown)]
+    InvalidServiceSinkAuthority(Uri),
+    #[error("invalid sink URI '{0}': cannot find service/handler specified in the sink URI.")]
+    #[code(unknown)]
+    SinkServiceNotFound(Uri),
 }
 
 #[derive(Debug, thiserror::Error, codederror::CodedError)]
@@ -950,6 +975,113 @@ impl SchemaUpdater {
             return true;
         }
         false
+    }
+
+    /// Allocate the next LogId for a Kafka topic. Uses a high base to avoid collision
+    /// with partition LogIds, and increments based on existing topic count.
+    fn next_topic_log_id(&self) -> LogId {
+        const TOPIC_LOG_BASE: u32 = 0x0100_0000;
+        let offset = self
+            .schema
+            .kafka_topic_mappings
+            .values()
+            .map(|m| {
+                let raw: u32 = m.log_id.into();
+                raw.saturating_sub(TOPIC_LOG_BASE) + 1
+            })
+            .max()
+            .unwrap_or(0);
+        LogId::new(TOPIC_LOG_BASE + offset)
+    }
+
+    /// Add a kafka topic mapping. The sink URI is parsed and validated against the current schema.
+    /// If `sink` is None, the topic is a pure durable log with no invocation routing.
+    pub fn add_kafka_topic_mapping(
+        &mut self,
+        topic: String,
+        sink: Option<Uri>,
+    ) -> Result<(), SchemaError> {
+        let sink = sink.map(|uri| self.parse_sink_uri(uri)).transpose()?;
+        let log_id = self.next_topic_log_id();
+        let mapping = KafkaTopicMapping {
+            topic: topic.clone(),
+            sink,
+            log_id,
+        };
+        self.schema.kafka_topic_mappings.insert(topic, mapping);
+        self.modified = true;
+        Ok(())
+    }
+
+    /// Remove a kafka topic mapping by topic name. Returns true if it was removed.
+    pub fn remove_kafka_topic_mapping(&mut self, topic: &str) -> bool {
+        if self.schema.kafka_topic_mappings.remove(topic).is_some() {
+            self.modified = true;
+            return true;
+        }
+        false
+    }
+
+    /// Parse a sink URI into a Sink, validating the service/handler exist.
+    fn parse_sink_uri(&self, sink: Uri) -> Result<Sink, SchemaError> {
+        match sink.scheme_str() {
+            Some("service") => {
+                let service_name = sink
+                    .authority()
+                    .ok_or_else(|| {
+                        SchemaError::KafkaTopicMapping(
+                            KafkaTopicMappingError::InvalidServiceSinkAuthority(sink.clone()),
+                        )
+                    })?
+                    .as_str();
+                let handler_name = &sink.path()[1..];
+
+                let service_schemas = self
+                    .schema
+                    .active_service_revisions
+                    .get(service_name)
+                    .ok_or_else(|| {
+                        SchemaError::KafkaTopicMapping(KafkaTopicMappingError::SinkServiceNotFound(
+                            sink.clone(),
+                        ))
+                    })?;
+                let handler_schemas = service_schemas
+                    .service_revision
+                    .handlers
+                    .get(handler_name)
+                    .ok_or_else(|| {
+                        SchemaError::KafkaTopicMapping(KafkaTopicMappingError::SinkServiceNotFound(
+                            sink.clone(),
+                        ))
+                    })?;
+
+                Ok(Sink::Invocation {
+                    event_invocation_target_template: match handler_schemas.target_ty {
+                        InvocationTargetType::Service => EventInvocationTargetTemplate::Service {
+                            name: service_name.to_owned(),
+                            handler: handler_name.to_owned(),
+                        },
+                        InvocationTargetType::VirtualObject(handler_ty) => {
+                            EventInvocationTargetTemplate::VirtualObject {
+                                name: service_name.to_owned(),
+                                handler: handler_name.to_owned(),
+                                handler_ty,
+                            }
+                        }
+                        InvocationTargetType::Workflow(handler_ty) => {
+                            EventInvocationTargetTemplate::Workflow {
+                                name: service_name.to_owned(),
+                                handler: handler_name.to_owned(),
+                                handler_ty,
+                            }
+                        }
+                    },
+                })
+            }
+            _ => Err(SchemaError::KafkaTopicMapping(
+                KafkaTopicMappingError::InvalidSinkScheme(sink),
+            )),
+        }
     }
 
     pub(in crate::schema) fn modify_service(

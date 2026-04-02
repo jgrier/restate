@@ -143,6 +143,8 @@ pub enum Role {
     #[serde(alias = "metadata-store")]
     #[serde(rename(serialize = "metadata-server"))]
     MetadataServer,
+    /// Serves a Kafka wire protocol-compatible ingress
+    KafkaIngress,
 }
 
 #[serde_as]

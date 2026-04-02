@@ -26,6 +26,7 @@
 pub mod deployment;
 pub mod info;
 pub mod invocation_target;
+pub mod kafka_ingress;
 mod metadata;
 pub mod registry;
 pub mod service;

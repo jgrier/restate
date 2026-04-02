@@ -16,6 +16,7 @@ mod error;
 mod handlers;
 mod health;
 mod invocations;
+mod kafka_ingress;
 mod query;
 mod services;
 mod subscriptions;
@@ -113,6 +114,11 @@ where
             .routes(routes!(subscriptions::list_subscriptions))
             .routes(routes!(subscriptions::get_subscription))
             .routes(routes!(subscriptions::delete_subscription))
+            // Kafka ingress endpoints
+            .routes(routes!(kafka_ingress::create_kafka_topic_mapping))
+            .routes(routes!(kafka_ingress::list_kafka_topic_mappings))
+            .routes(routes!(kafka_ingress::get_kafka_topic_mapping))
+            .routes(routes!(kafka_ingress::delete_kafka_topic_mapping))
             // Query endpoint
             .routes(routes!(query::query))
     };

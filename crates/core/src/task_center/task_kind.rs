@@ -91,6 +91,8 @@ pub enum TaskKind {
     /// to shut down cleanly without waiting indefinitely.
     #[strum(props(OnCancel = "abort"))]
     HttpIngressRole,
+    #[strum(props(OnCancel = "abort"))]
+    KafkaProtocolIngressRole,
     WorkerRole,
     RoleRunner,
     /// Cluster controller is the first thing that gets stopped when the server is shut down

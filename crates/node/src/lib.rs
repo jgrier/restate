@@ -60,7 +60,7 @@ use self::failure_detector::FailureDetector;
 use crate::cluster_marker::ClusterValidationError;
 use crate::init::NodeInit;
 use crate::network_server::NetworkServer;
-use crate::roles::{AdminRole, IngressRole, WorkerRole};
+use crate::roles::{AdminRole, IngressRole, KafkaProtocolIngressRole, WorkerRole};
 
 #[derive(Debug, thiserror::Error, CodedError)]
 pub enum Error {
@@ -137,6 +137,7 @@ pub struct Node {
     admin_role: Option<AdminRole<GrpcConnector>>,
     worker_role: Option<WorkerRole<GrpcConnector>>,
     ingress_role: Option<IngressRole<GrpcConnector>>,
+    kafka_protocol_ingress_role: Option<KafkaProtocolIngressRole<GrpcConnector>>,
     log_server: Option<LogServerService>,
     networking: Networking<GrpcConnector>,
     is_provisioned: bool,
@@ -310,6 +311,17 @@ impl Node {
             None
         };
 
+        let kafka_protocol_ingress_role = if config.has_role(Role::KafkaIngress) {
+            Some(KafkaProtocolIngressRole::create(
+                &mut address_book,
+                metadata.updateable_schema(),
+                ingestion_client.clone(),
+                bifrost_svc.handle(),
+            ))
+        } else {
+            None
+        };
+
         let admin_role = if config.has_role(Role::Admin) {
             Some(
                 AdminRole::create(
@@ -361,6 +373,7 @@ impl Node {
             failure_detector,
             admin_role,
             ingress_role,
+            kafka_protocol_ingress_role,
             worker_role,
             log_server,
             server_builder,
@@ -533,6 +546,10 @@ impl Node {
             ingress_role.start()?;
         }
 
+        if let Some(kafka_protocol_ingress_role) = self.kafka_protocol_ingress_role {
+            kafka_protocol_ingress_role.start()?;
+        }
+
         if let Some(worker_role) = self.worker_role {
             worker_role.start()?;
         }
@@ -583,6 +600,9 @@ impl Node {
                             .wait_for_value(IngressStatus::Ready)
                             .await;
                         trace!("Ingress is reporting ready");
+                    }
+                    Role::KafkaIngress => {
+                        // Kafka protocol ingress is ready immediately after start
                     }
                 }
             }

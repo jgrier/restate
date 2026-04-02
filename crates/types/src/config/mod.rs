@@ -23,6 +23,7 @@ mod http;
 mod ingress;
 mod invocation;
 mod kafka;
+mod kafka_ingress;
 mod log_server;
 mod metadata_server;
 mod networking;
@@ -43,6 +44,7 @@ pub use http::*;
 pub use ingress::*;
 pub use invocation::*;
 pub use kafka::*;
+pub use kafka_ingress::*;
 pub use log_server::*;
 pub use metadata_server::*;
 pub use networking::*;
@@ -179,6 +181,7 @@ pub struct Configuration {
     pub worker: WorkerOptions,
     pub admin: AdminOptions,
     pub ingress: IngressOptions,
+    pub kafka_ingress: KafkaIngressOptions,
     pub bifrost: BifrostOptions,
     pub metadata_server: MetadataServerOptions,
     pub networking: NetworkingOptions,
@@ -198,6 +201,7 @@ impl Configuration {
         config.bifrost.set_derived_values(&config.networking);
         config.admin.set_derived_values(&config.common);
         config.ingress.set_derived_values(&config.common);
+        config.kafka_ingress.set_derived_values(&config.common);
         config
     }
 
@@ -212,6 +216,7 @@ impl Configuration {
         config.bifrost.set_derived_values(&config.networking);
         config.admin.set_derived_values(&config.common);
         config.ingress.set_derived_values(&config.common);
+        config.kafka_ingress.set_derived_values(&config.common);
         config
     }
 
