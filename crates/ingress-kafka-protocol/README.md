@@ -17,32 +17,9 @@ and an *output topic* that captures the handler's return value — forming a com
 
 ## Architecture
 
-```
-┌──────────────┐     Kafka wire protocol      ┌─────────────────────┐
-│ Kafka Client │ ◄──────────────────────────► │  KafkaProtocolIngress│
-│ (kcat, etc.) │     TCP, length-prefixed     │  (server.rs)         │
-└──────────────┘                               └─────────┬───────────┘
-                                                         │
-                                               ┌─────────▼───────────┐
-                                               │  handler.rs          │
-                                               │  Dispatches by       │
-                                               │  API key + version   │
-                                               └─────────┬───────────┘
-                                                         │
-                              ┌──────────┬───────────────┼────────────────┬──────────┐
-                              ▼          ▼               ▼                ▼          ▼
-                         ┌─────────┐ ┌────────┐   ┌───────────┐   ┌──────────┐ ┌─────────┐
-                         │ Produce │ │ Fetch  │   │ Consumer  │   │ Offsets  │ │Metadata │
-                         │         │ │        │   │ Groups    │   │          │ │         │
-                         └────┬────┘ └───┬────┘   └─────┬─────┘   └────┬─────┘ └─────────┘
-                              │          │              │              │
-                              ▼          ▼              ▼              ▼
-                         ┌─────────────────┐   ┌──────────────┐  ┌──────────────┐
-                         │    Bifrost      │   │  Consumer    │  │   In-memory  │
-                         │  (append/read)  │   │  Group       │  │   offset     │
-                         │                 │   │  Coordinator │  │   store      │
-                         └─────────────────┘   └──────────────┘  └──────────────┘
-```
+<p align="center">
+  <img src="architecture.svg" alt="Kafka Protocol Ingress Architecture" width="100%" />
+</p>
 
 ### Key Components
 
