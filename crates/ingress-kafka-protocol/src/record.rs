@@ -8,18 +8,5 @@
 // the Business Source License, use of this software will be governed
 // by the Apache License, Version 2.0.
 
-use bytes::Bytes;
-use serde::{Deserialize, Serialize};
-
-use restate_types::flexbuffers_storage_encode_decode;
-
-/// A single record stored in a Bifrost topic log.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct TopicRecord {
-    pub key: Option<Bytes>,
-    pub value: Option<Bytes>,
-    pub headers: Vec<(String, Bytes)>,
-    pub timestamp: i64,
-}
-
-flexbuffers_storage_encode_decode!(TopicRecord);
+// Re-export TopicRecord from restate-types so that both ingress and worker crates can use it.
+pub use restate_types::schema::kafka_ingress::TopicRecord;

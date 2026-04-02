@@ -11,7 +11,9 @@ Restate-managed topics. No external Kafka broker is required.
 
 Each topic is backed by its own Bifrost log. Records written via the Kafka Produce API are
 durably stored in Bifrost, and can be read back via the Fetch API. Topics can optionally
-have a *sink* that routes produced records to a Restate service handler (invocation routing).
+have a *handler* that routes produced records to a Restate service handler (invocation routing),
+and an *output topic* that captures the handler's return value — forming a complete
+`input → handler → output` pipeline.
 
 ## Architecture
 
@@ -53,8 +55,8 @@ have a *sink* that routes produced records to a Restate service handler (invocat
 
 - **`codec.rs`** — Length-prefixed frame I/O (4-byte big-endian size prefix, 16 MB max).
 
-- **`record.rs`** — `TopicRecord` struct stored in Bifrost. Serialized with flexbuffers
-  via the `StorageEncode`/`StorageDecode` traits.
+- **`record.rs`** — Re-exports `TopicRecord` from `restate-types`. This is the record struct
+  stored in Bifrost, serialized with flexbuffers via `StorageEncode`/`StorageDecode`.
 
 - **`consumer_group.rs`** — In-memory consumer group coordinator. Manages group membership,
   generation-based fencing, partition assignment, and committed offsets.
@@ -69,15 +71,23 @@ Each topic is represented by a `KafkaTopicMapping` (defined in `restate-types`):
 
 ```rust
 struct KafkaTopicMapping {
-    topic: String,          // Topic name
-    sink: Option<Sink>,     // Optional invocation routing
-    log_id: LogId,          // Bifrost log backing this topic
+    topic: String,                  // Topic name
+    handler: Option<Sink>,          // Optional invocation routing
+    log_id: LogId,                  // Bifrost log backing this topic
+    output_topic: Option<String>,   // Optional output topic for handler results
+    output_log_id: Option<LogId>,   // Resolved LogId of the output topic
 }
 ```
 
 Topics are created via the admin REST API and stored in the schema metadata (same persistence
 layer as service deployments). Each topic gets a dedicated Bifrost `LogId`, allocated starting
 at base `0x0100_0000` to avoid collision with partition processor LogIds.
+
+A topic can have:
+- **Neither handler nor output** — pure durable log
+- **Handler only** — invoke handler on produce, discard result (fire-and-forget)
+- **Handler + output topic** — invoke handler on produce, write result to output topic
+- **Output topic without handler** — allowed in the schema but has no effect (no handler = no result)
 
 ### Records
 
@@ -143,6 +153,35 @@ It implements the standard Kafka consumer group protocol:
 Committed offsets are stored in-memory per group. They survive within a server session
 but not across restarts (V1 limitation).
 
+## Output Topic Pipeline
+
+When a topic has both a `handler` and an `output_topic`, the produce path creates a full
+processing pipeline:
+
+```
+Producer → [input topic] → handler() → [output topic] → Consumer
+```
+
+### How it works
+
+1. A record is produced to the input topic and durably stored in Bifrost.
+2. The record is routed to the configured handler as a service invocation.
+3. The `ServiceInvocationResponseSink` on the invocation is set to `KafkaTopic { log_id }`,
+   pointing at the output topic's Bifrost log.
+4. When the handler completes successfully, the partition processor emits an
+   `AppendToKafkaTopic` action.
+5. The leader flushes the action by constructing a `TopicRecord` from the handler's
+   return bytes and appending it to the output topic's Bifrost log.
+6. Consumers reading the output topic via the Kafka Fetch API see the handler's result.
+
+### Failure handling
+
+- **Handler failure**: If the handler returns an error, the output write is skipped and a
+  warning is logged. No dead-letter topic for now.
+- **Crash between commit and output write**: On leader replay, the completion is re-emitted
+  from the partition log, the `AppendToKafkaTopic` action fires again, and the write is
+  retried. This provides at-least-once output delivery.
+
 ## Configuration
 
 Enable the role in your node config:
@@ -164,10 +203,19 @@ curl -X POST http://localhost:9070/kafka-ingress/topics \
   -H 'Content-Type: application/json' \
   -d '{"topic": "events"}'
 
-# Create a topic with invocation routing
+# Create a topic with invocation routing (fire-and-forget)
 curl -X POST http://localhost:9070/kafka-ingress/topics \
   -H 'Content-Type: application/json' \
-  -d '{"topic": "greetings", "sink": "service://Greeter/greet"}'
+  -d '{"topic": "greetings", "handler": "service://Greeter/greet"}'
+
+# Create a pipeline: input → handler → output
+# (output topic must already exist)
+curl -X POST http://localhost:9070/kafka-ingress/topics \
+  -H 'Content-Type: application/json' \
+  -d '{"topic": "results"}'
+curl -X POST http://localhost:9070/kafka-ingress/topics \
+  -H 'Content-Type: application/json' \
+  -d '{"topic": "input", "handler": "service://Processor/process", "output_topic": "results"}'
 
 # List topics
 curl http://localhost:9070/kafka-ingress/topics

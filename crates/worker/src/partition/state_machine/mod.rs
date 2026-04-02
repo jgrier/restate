@@ -2840,6 +2840,14 @@ impl<S> StateMachineApplyContext<'_, S> {
                         ResponseResult::Failure(err) => InvocationOutputResponse::Failure(err),
                     },
                 ),
+                ServiceInvocationResponseSink::KafkaTopic { log_id } => {
+                    self.action_collector.push(Action::AppendToKafkaTopic {
+                        log_id,
+                        invocation_id: invocation_id
+                            .expect("KafkaTopic sink must have an invocation_id"),
+                        result: result.clone(),
+                    });
+                }
             }
         }
         Ok(())

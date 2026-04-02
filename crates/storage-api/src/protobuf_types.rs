@@ -155,7 +155,9 @@ pub mod v1 {
         use super::outbox_message::{
             OutboxCancel, OutboxKill, OutboxServiceInvocation, OutboxServiceInvocationResponse,
         };
-        use super::service_invocation_response_sink::{Ingress, PartitionProcessor, ResponseSink};
+        use super::service_invocation_response_sink::{
+            Ingress, KafkaTopic, PartitionProcessor, ResponseSink,
+        };
         use super::{
             BackgroundCallResolutionResult, DedupSequenceNumber, Duration, EnrichedEntryHeader,
             Entry, EntryResult, EpochSequenceNumber, FailureMetadata, Header, IdempotencyId,
@@ -2203,6 +2205,13 @@ pub mod v1 {
                         )
                     }
                     ResponseSink::None(_) => None,
+                    ResponseSink::KafkaTopic(kafka_topic) => {
+                        Some(
+                            restate_types::invocation::ServiceInvocationResponseSink::KafkaTopic {
+                                log_id: restate_types::logs::LogId::new(kafka_topic.log_id as u32),
+                            },
+                        )
+                    }
                 };
 
                 Ok(response_sink)
@@ -2227,6 +2236,11 @@ pub mod v1 {
                     Some(restate_types::invocation::ServiceInvocationResponseSink::Ingress {  request_id }) => {
                         ResponseSink::Ingress(Ingress {
                             request_id: Bytes::copy_from_slice(&request_id.to_bytes())
+                        })
+                    },
+                    Some(restate_types::invocation::ServiceInvocationResponseSink::KafkaTopic { log_id }) => {
+                        ResponseSink::KafkaTopic(KafkaTopic {
+                            log_id: u64::from(u32::from(log_id)),
                         })
                     },
                     None => ResponseSink::None(Default::default()),
@@ -2256,6 +2270,11 @@ pub mod v1 {
                     Some(restate_types::invocation::ServiceInvocationResponseSink::Ingress {  request_id }) => {
                         ResponseSink::Ingress(Ingress {
                             request_id: Bytes::copy_from_slice(&request_id.to_bytes())
+                        })
+                    },
+                    Some(restate_types::invocation::ServiceInvocationResponseSink::KafkaTopic { log_id }) => {
+                        ResponseSink::KafkaTopic(KafkaTopic {
+                            log_id: u64::from(u32::from(*log_id)),
                         })
                     },
                     None => ResponseSink::None(Default::default()),

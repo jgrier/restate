@@ -29,11 +29,13 @@ use restate_futures_util::concurrency::Permit;
 use restate_partition_store::{PartitionDb, PartitionStore};
 use restate_storage_api::vqueue_table::EntryCard;
 use restate_types::identifiers::{
-    LeaderEpoch, PartitionId, PartitionKey, PartitionProcessorRpcRequestId, WithPartitionKey,
+    InvocationId, LeaderEpoch, PartitionId, PartitionKey, PartitionProcessorRpcRequestId,
+    WithPartitionKey,
 };
-use restate_types::invocation::PurgeInvocationRequest;
 use restate_types::invocation::client::{InvocationOutput, SubmittedInvocationNotification};
+use restate_types::invocation::{PurgeInvocationRequest, ResponseResult};
 use restate_types::logs::Keys;
+use restate_types::logs::LogId;
 use restate_types::net::ingest::IngestRecord;
 use restate_types::net::partition_processor::{
     PartitionProcessorRpcError, PartitionProcessorRpcResponse,
@@ -85,6 +87,7 @@ pub struct LeaderState {
     cleaner_handle: CleanerHandle,
     trimmer_task_id: TaskId,
     durability_tracker: DurabilityTracker,
+    pending_kafka_appends: Vec<(LogId, InvocationId, ResponseResult)>,
 }
 
 impl LeaderState {
@@ -123,6 +126,7 @@ impl LeaderState {
             invoker_stream: invoker_rx,
             shuffle_stream: ReceiverStream::new(shuffle_rx),
             durability_tracker,
+            pending_kafka_appends: Vec::new(),
         }
     }
 
@@ -689,6 +693,14 @@ impl LeaderState {
                     )
                     .map_err(Error::Invoker)?
             }
+            Action::AppendToKafkaTopic {
+                log_id,
+                invocation_id,
+                result,
+            } => {
+                self.pending_kafka_appends
+                    .push((log_id, invocation_id, result));
+            }
         }
 
         Ok(())
@@ -704,6 +716,10 @@ impl LeaderState {
             .map_err(Error::Storage)?;
 
         Ok(())
+    }
+
+    pub fn drain_pending_kafka_appends(&mut self) -> Vec<(LogId, InvocationId, ResponseResult)> {
+        std::mem::take(&mut self.pending_kafka_appends)
     }
 }
 

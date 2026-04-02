@@ -994,19 +994,35 @@ impl SchemaUpdater {
         LogId::new(TOPIC_LOG_BASE + offset)
     }
 
-    /// Add a kafka topic mapping. The sink URI is parsed and validated against the current schema.
-    /// If `sink` is None, the topic is a pure durable log with no invocation routing.
+    /// Add a kafka topic mapping. The handler URI is parsed and validated against the current schema.
+    /// If `handler` is None, the topic is a pure durable log with no invocation routing.
+    /// If `output_topic` is set, it must reference an existing kafka topic mapping.
     pub fn add_kafka_topic_mapping(
         &mut self,
         topic: String,
-        sink: Option<Uri>,
+        handler: Option<Uri>,
+        output_topic: Option<String>,
     ) -> Result<(), SchemaError> {
-        let sink = sink.map(|uri| self.parse_sink_uri(uri)).transpose()?;
+        let handler = handler.map(|uri| self.parse_sink_uri(uri)).transpose()?;
+        let output_log_id = output_topic
+            .as_ref()
+            .map(|name| {
+                self.schema
+                    .kafka_topic_mappings
+                    .get(name)
+                    .map(|m| m.log_id)
+                    .ok_or_else(|| {
+                        SchemaError::NotFound(format!("output kafka topic mapping '{name}'"))
+                    })
+            })
+            .transpose()?;
         let log_id = self.next_topic_log_id();
         let mapping = KafkaTopicMapping {
             topic: topic.clone(),
-            sink,
+            handler,
             log_id,
+            output_topic,
+            output_log_id,
         };
         self.schema.kafka_topic_mappings.insert(topic, mapping);
         self.modified = true;

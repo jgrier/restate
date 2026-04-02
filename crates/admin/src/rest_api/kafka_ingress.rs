@@ -45,7 +45,7 @@ where
 {
     let mapping = state
         .schema_registry
-        .create_kafka_topic_mapping(payload.topic, payload.sink)
+        .create_kafka_topic_mapping(payload.topic, payload.handler, payload.output_topic)
         .await
         .inspect_err(|e| warn_it!(e))?;
 
@@ -61,7 +61,7 @@ where
 
 /// Get kafka topic mapping
 ///
-/// Returns the details of a specific kafka topic mapping, including the topic name and sink target.
+/// Returns the details of a specific kafka topic mapping, including the topic name and handler target.
 #[utoipa::path(
     get,
     path = "/kafka-ingress/topics/{topic}",

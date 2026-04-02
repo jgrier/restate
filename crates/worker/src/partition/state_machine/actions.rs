@@ -13,14 +13,15 @@ use restate_storage_api::outbox_table::OutboxMessage;
 use restate_storage_api::timer_table::TimerKey;
 use restate_storage_api::vqueue_table::EntryCard;
 use restate_types::identifiers::{InvocationId, PartitionProcessorRpcRequestId};
-use restate_types::invocation::InvocationTarget;
 use restate_types::invocation::client::{
     CancelInvocationResponse, InvocationOutputResponse, KillInvocationResponse,
     PurgeInvocationResponse, RestartAsNewInvocationResponse, ResumeInvocationResponse,
 };
+use restate_types::invocation::{InvocationTarget, ResponseResult};
 use restate_types::journal::Completion;
 use restate_types::journal_v2::CommandIndex;
 use restate_types::journal_v2::raw::RawNotification;
+use restate_types::logs::LogId;
 use restate_types::message::MessageIndex;
 use restate_types::time::MillisSinceEpoch;
 use restate_types::vqueue::VQueueId;
@@ -107,6 +108,11 @@ pub enum Action {
     ForwardRestartAsNewInvocationResponse {
         request_id: PartitionProcessorRpcRequestId,
         response: RestartAsNewInvocationResponse,
+    },
+    AppendToKafkaTopic {
+        log_id: LogId,
+        invocation_id: InvocationId,
+        result: ResponseResult,
     },
 }
 

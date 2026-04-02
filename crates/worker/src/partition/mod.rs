@@ -679,6 +679,7 @@ where
                         self.last_applied_log_lsn_watch.send_replace(*lsn);
                     }
                     self.leadership_state.handle_actions(action_collector.drain(..), vqueues.view())?;
+                    self.leadership_state.flush_kafka_appends().await;
                 },
                 result = self.leadership_state.run(&self.state_machine, vqueues.view()) => {
                     let action_effects = result?;

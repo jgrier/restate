@@ -22,9 +22,9 @@ pub struct CreateKafkaTopicMappingRequest {
     ///
     /// The Kafka topic name that producers will use when sending messages.
     pub topic: String,
-    /// # Sink
+    /// # Handler
     ///
-    /// Optional sink uri. If provided, produced records will trigger service invocations.
+    /// Optional handler uri. If provided, produced records will trigger service invocations.
     /// Accepted forms:
     ///
     /// * `service://<service_name>/<handler_name>`, e.g. `service://Counter/count`
@@ -33,7 +33,14 @@ pub struct CreateKafkaTopicMappingRequest {
     #[serde_as(as = "Option<serde_with::DisplayFromStr>")]
     #[cfg_attr(feature = "schema", schema(value_type = Option<String>, format = "uri"))]
     #[serde(default)]
-    pub sink: Option<Uri>,
+    pub handler: Option<Uri>,
+    /// # Output Topic
+    ///
+    /// Optional output topic name. When set together with a handler, the handler's return
+    /// value is written to this topic. The output topic must already exist as a
+    /// registered kafka topic mapping.
+    #[serde(default)]
+    pub output_topic: Option<String>,
 }
 
 /// Kafka topic mapping details.
@@ -41,14 +48,17 @@ pub struct CreateKafkaTopicMappingRequest {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct KafkaTopicMappingResponse {
     pub topic: String,
-    pub sink: Option<String>,
+    pub handler: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output_topic: Option<String>,
 }
 
 impl From<&KafkaTopicMapping> for KafkaTopicMappingResponse {
     fn from(value: &KafkaTopicMapping) -> Self {
         Self {
             topic: value.topic.clone(),
-            sink: value.sink.as_ref().map(|s| s.to_string()),
+            handler: value.handler.as_ref().map(|s| s.to_string()),
+            output_topic: value.output_topic.clone(),
         }
     }
 }

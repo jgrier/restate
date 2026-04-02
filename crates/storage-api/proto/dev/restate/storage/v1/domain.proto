@@ -273,10 +273,15 @@ message ServiceInvocationResponseSink {
 
   message None {}
 
+  message KafkaTopic {
+    uint64 log_id = 1;
+  }
+
   oneof response_sink {
     None none = 1;
     PartitionProcessor partition_processor = 2;
     Ingress ingress = 3;
+    KafkaTopic kafka_topic = 4;
   }
 }
 

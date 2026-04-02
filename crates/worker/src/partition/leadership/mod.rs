@@ -610,6 +610,64 @@ where
         Ok(())
     }
 
+    /// Flush any pending Kafka topic appends that were collected during action handling.
+    /// For each successful handler result, constructs a TopicRecord and appends it to
+    /// the output topic's Bifrost log. Failures are logged and skipped.
+    pub async fn flush_kafka_appends(&mut self) {
+        use restate_bifrost::ErrorRecoveryStrategy;
+        use restate_types::invocation::ResponseResult;
+        use restate_types::logs::WithKeys;
+        use restate_types::schema::kafka_ingress::TopicRecord;
+
+        let pending = match &mut self.state {
+            State::Leader(leader_state) => leader_state.drain_pending_kafka_appends(),
+            _ => return,
+        };
+
+        for (log_id, invocation_id, result) in pending {
+            match result {
+                ResponseResult::Success(bytes) => {
+                    if let Err(err) = self.bifrost.admin().ensure_log_exists(log_id).await {
+                        warn!(
+                            %log_id,
+                            %invocation_id,
+                            %err,
+                            "Failed to ensure output Kafka topic log exists"
+                        );
+                        continue;
+                    }
+
+                    let record = TopicRecord {
+                        key: None,
+                        value: Some(bytes),
+                        headers: vec![],
+                        timestamp: restate_types::time::MillisSinceEpoch::now().as_u64() as i64,
+                    };
+
+                    if let Err(err) = self
+                        .bifrost
+                        .append(log_id, ErrorRecoveryStrategy::Wait, record.with_no_keys())
+                        .await
+                    {
+                        warn!(
+                            %log_id,
+                            %invocation_id,
+                            %err,
+                            "Failed to append handler result to output Kafka topic"
+                        );
+                    }
+                }
+                ResponseResult::Failure(err) => {
+                    warn!(
+                        %invocation_id,
+                        %err,
+                        "Handler returned failure; skipping output topic write"
+                    );
+                }
+            }
+        }
+    }
+
     /// Runs the leadership state tasks. This depends on the current state value:
     ///
     /// * Follower: Nothing to do

@@ -1,4 +1,4 @@
-# Release Notes: Kafka Protocol Ingress V1
+# Release Notes: Kafka Protocol Ingress
 
 ## New Feature
 
@@ -14,10 +14,11 @@ to interact with Restate topics. Topics are first-class durable logs backed by B
 - **Consumer groups**: Proper Kafka consumer group coordination (JoinGroup, SyncGroup, Heartbeat, LeaveGroup)
 - **Offset management**: OffsetCommit and OffsetFetch for consumer group offset tracking
 - **Optional invocation routing**: Topics can optionally route produced records to service handlers
+- **Output topic routing**: When a handler completes, its return value can be written to a configured output topic, enabling `input → handler → output` pipelines
 
 A new admin API is provided for managing topic mappings:
 
-- `POST /kafka-ingress/topics` — create a topic mapping (sink is optional)
+- `POST /kafka-ingress/topics` — create a topic mapping (handler is optional)
 - `GET /kafka-ingress/topics` — list all mappings
 - `GET /kafka-ingress/topics/{topic}` — get a specific mapping
 - `DELETE /kafka-ingress/topics/{topic}` — remove a mapping
@@ -52,7 +53,7 @@ roles = ["worker", "admin", "http-ingress", "kafka-ingress"]
 bind-address = "0.0.0.0:9092"
 ```
 
-Create a topic mapping (with optional sink):
+Create a topic mapping (with optional handler):
 
 ```bash
 # Pure durable log (no invocation routing)
@@ -63,7 +64,15 @@ curl -X POST http://localhost:9070/kafka-ingress/topics \
 # With invocation routing
 curl -X POST http://localhost:9070/kafka-ingress/topics \
   -H 'Content-Type: application/json' \
-  -d '{"topic": "greetings", "sink": "service://Greeter/greet"}'
+  -d '{"topic": "greetings", "handler": "service://Greeter/greet"}'
+
+# With handler + output topic pipeline (output topic must exist first)
+curl -X POST http://localhost:9070/kafka-ingress/topics \
+  -H 'Content-Type: application/json' \
+  -d '{"topic": "results"}'
+curl -X POST http://localhost:9070/kafka-ingress/topics \
+  -H 'Content-Type: application/json' \
+  -d '{"topic": "input", "handler": "service://Processor/process", "output_topic": "results"}'
 ```
 
 Then produce and consume using any Kafka client targeting `localhost:9092`.

@@ -631,7 +631,8 @@ impl<Metadata: MetadataService, Discovery, Telemetry>
     pub async fn create_kafka_topic_mapping(
         &self,
         topic: String,
-        sink: Option<Uri>,
+        handler: Option<Uri>,
+        output_topic: Option<String>,
     ) -> Result<KafkaTopicMapping, SchemaRegistryError> {
         let topic_clone = topic.clone();
         let (_, schema) = self
@@ -640,7 +641,11 @@ impl<Metadata: MetadataService, Discovery, Telemetry>
                 Ok((
                     (),
                     SchemaUpdater::update(schema, |updater| {
-                        updater.add_kafka_topic_mapping(topic_clone.clone(), sink.clone())
+                        updater.add_kafka_topic_mapping(
+                            topic_clone.clone(),
+                            handler.clone(),
+                            output_topic.clone(),
+                        )
                     })?,
                 ))
             })

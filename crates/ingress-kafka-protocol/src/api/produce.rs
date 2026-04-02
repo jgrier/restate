@@ -147,8 +147,8 @@ async fn process_partition_records<T: TransportConnect>(
             base_lsn = Some(lsn);
         }
 
-        // If a sink is configured, also route to invocation
-        if mapping.sink.is_some() {
+        // If a handler is configured, also route to invocation
+        if mapping.handler.is_some() {
             let offset = lsn_to_kafka_offset(lsn);
             let envelope =
                 build_envelope(mapping, schema, record, topic_name, partition_idx, offset)?;
@@ -187,9 +187,9 @@ fn build_envelope(
 ) -> Result<Envelope, anyhow::Error> {
     let Some(Sink::Invocation {
         ref event_invocation_target_template,
-    }) = mapping.sink
+    }) = mapping.handler
     else {
-        anyhow::bail!("no sink configured for topic");
+        anyhow::bail!("no handler configured for topic");
     };
 
     let key = record.key.as_ref().cloned().unwrap_or_default();
@@ -271,6 +271,9 @@ fn build_envelope(
     service_invocation.argument = payload;
     service_invocation.headers = headers;
     service_invocation.with_retention(invocation_retention);
+    service_invocation.response_sink = mapping
+        .output_log_id
+        .map(restate_types::invocation::ServiceInvocationResponseSink::kafka_topic);
 
     let dedup = if record.producer_id != NO_PRODUCER_ID {
         let dedup_key = xxhash_rust::xxh3::xxh3_128(

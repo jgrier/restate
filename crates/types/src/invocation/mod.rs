@@ -18,6 +18,7 @@ use crate::identifiers::{
     PartitionProcessorRpcRequestId, ServiceId, SubscriptionId, WithInvocationId, WithPartitionKey,
 };
 use crate::journal_v2::{CompletionId, GetInvocationOutputResult, Signal};
+use crate::logs::LogId;
 use crate::time::MillisSinceEpoch;
 use crate::{GenerationalNodeId, RestateVersion};
 
@@ -640,6 +641,8 @@ pub enum ServiceInvocationResponseSink {
     Ingress {
         request_id: PartitionProcessorRpcRequestId,
     },
+    /// The handler result should be written to a Kafka topic backed by the given Bifrost log.
+    KafkaTopic { log_id: LogId },
 }
 
 impl ServiceInvocationResponseSink {
@@ -655,6 +658,10 @@ impl ServiceInvocationResponseSink {
 
     pub fn ingress(request_id: PartitionProcessorRpcRequestId) -> Self {
         Self::Ingress { request_id }
+    }
+
+    pub fn kafka_topic(log_id: LogId) -> Self {
+        Self::KafkaTopic { log_id }
     }
 }
 
@@ -1581,6 +1588,8 @@ mod serde_hacks {
             node_id: Option<GenerationalNodeId>,
             request_id: PartitionProcessorRpcRequestId,
         },
+        /// The handler result should be written to a Kafka topic backed by the given Bifrost log.
+        KafkaTopic { log_id: LogId },
     }
 
     impl From<ServiceInvocationResponseSink> for super::ServiceInvocationResponseSink {
@@ -1596,6 +1605,7 @@ mod serde_hacks {
                     caller_id: caller,
                     caller_completion_id: entry_index,
                 }),
+                ServiceInvocationResponseSink::KafkaTopic { log_id } => Self::KafkaTopic { log_id },
             }
         }
     }
@@ -1617,6 +1627,9 @@ mod serde_hacks {
                     caller: caller_id,
                     entry_index: caller_completion_id,
                 },
+                super::ServiceInvocationResponseSink::KafkaTopic { log_id } => {
+                    Self::KafkaTopic { log_id }
+                }
             }
         }
     }
